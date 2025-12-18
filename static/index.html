@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <style>
+        body, html {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            width: 100%;
+            height: 100%;
+            background-color: black;
+        }
+        #video {
+            width: 100vw;
+            height: 100vh;
+            object-fit: contain; /* Ensures the video covers the screen without stretching, keeping aspect ratio */
+        }
+    </style>
+</head>
+<body>
+<video id="video" autoplay playsinline muted></video> <script>
+const pc = new RTCPeerConnection();
+const video = document.getElementById("video");
+
+// Function to get the stream URL from the browser's query parameters
+function getStreamUrl() {
+    const urlParams = new URLSearchParams(window.location.search);
+    const streamUrl = urlParams.get('url');
+    if (!streamUrl) {
+        // You can change this to a proper error message if needed
+        throw new Error("Missing 'url' query parameter. Example: /?url=http://admin:admin@172.20.16.17:9944/4_l");
+    }
+    return streamUrl;
+}
+
+pc.addTransceiver("video", { direction: "recvonly" });
+
+pc.ontrack = e => video.srcObject = e.streams[0];
+
+async function start() {
+  const streamUrl = getStreamUrl(); // Get URL from browser's query string
+
+  const offer = await pc.createOffer();
+  await pc.setLocalDescription(offer);
+
+  // *** THIS IS THE CORRECTED LINE ***
+  const res = await fetch("/vms/getstream/offer", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+        sdp: pc.localDescription.sdp,
+        type: pc.localDescription.type,
+        // Pass the stream URL to the FastAPI server
+        stream_url: streamUrl 
+    })
+  });
+
+  const answer = await res.json();
+  await pc.setRemoteDescription(answer);
+  
+  try {
+    await video.play();
+  } catch (e) {
+    console.error("Autoplay failed. Try clicking on the page.", e);
+  }
+}
+
+start();
+</script>
+</body>
+</html>
